@@ -165,7 +165,7 @@ uv run python scripts/privacy_scan.py --denylist "$HOME/jobbot-denylist.txt"   #
 
 Reglas para no romperlo:
 
-- **Fixtures con datos inventados.** Si copias una respuesta real de una API o un correo de alerta, reemplaza nombres de personas, correos, teléfonos e IDs personales. Para ejemplos usa "Alex Ejemplo", `dariel@example.invalid` y empresas como "Acme Corp" o "Ejemplo Servicios TI S.A.".
+- **Fixtures con datos inventados.** Si copias una respuesta real de una API o un correo de alerta, reemplaza nombres de personas, correos, teléfonos e IDs personales. Para ejemplos usa "Alex Ejemplo", `alex@example.invalid` y empresas como "Acme Corp" o "Ejemplo Servicios TI S.A.".
 - **Nada de tu carpeta de datos** en commits, issues ni capturas de pantalla.
 - Revisa el autor y el correo de tus commits antes de abrir el pull request: si no quieres publicar tu correo, usa el correo `noreply` que ofrece GitHub.
 

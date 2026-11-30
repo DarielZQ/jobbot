@@ -162,7 +162,7 @@ notepad $HOME\JobBot\.env
 La plantilla trae un correo de ejemplo. Cámbialo por el tuyo o deja el valor vacío:
 
 ```
-JOBBOT_CONTACT_EMAIL=dariel@example.invalid
+JOBBOT_CONTACT_EMAIL=alex@example.invalid
 ```
 
 - `.env` está dentro de tu carpeta de datos: nunca forma parte del repositorio.

@@ -61,7 +61,7 @@ def test_interview_asks_round_by_round_and_the_free_answer_of_other() -> None:
             "",
             "a",
             "Alex Ejemplo",
-            "dariel@example.invalid",
+            "alex@example.invalid",
             "",
             "",
             "Tegucigalpa",
@@ -87,7 +87,7 @@ def test_plan_shows_changes_and_saves_them_keeping_comments(home: Path) -> None:
         "local_area": "Monterrey, Guadalajara",
         "languages": "Español, inglés y portugués",
         "name": "Alex Ejemplo",
-        "email": "dariel@example.invalid",
+        "email": "alex@example.invalid",
         "phone": "",
     }
     plan = apply.plan(answers, TOPIC.questions)

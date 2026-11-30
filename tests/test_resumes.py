@@ -21,7 +21,7 @@ def test_resume_renders_core_sections(variant: str, lang: str) -> None:
     html = resumes.render_html(variant, lang)
     assert "Alex Ejemplo" in html
     assert "Acme Corp" in html
-    assert "dariel@example.invalid" in html  # contact line from profile/private/contact.yaml
+    assert "alex@example.invalid" in html  # contact line from profile/private/contact.yaml
     assert "ITIL 4 Foundation" in html
     assert "built-in method" not in html  # template must read dict keys, not dict methods
 
@@ -79,7 +79,7 @@ def test_page_note_warns_only_past_the_limit() -> None:
 def test_contact_links_open_and_hyphenated_words_never_break() -> None:
     html = resumes.render_html("it-support", "en")
 
-    assert 'href="mailto:dariel@example.invalid"' in html
+    assert 'href="mailto:alex@example.invalid"' in html
     # "End-user" split at a line end reads back as "Enduser" in PDF parsers (ATS)
     assert resumes._keep_hyphenated("End-user & on-site") == (
         '<span class="nw">End-user</span> &amp; <span class="nw">on-site</span>'
