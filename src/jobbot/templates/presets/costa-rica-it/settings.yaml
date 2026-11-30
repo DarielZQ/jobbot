@@ -34,4 +34,5 @@ http:
   host_min_interval_s:
     gmail.googleapis.com: 0.1   # API autenticada con cuota alta; no es un sitio de empleo
     myworkdayjobs.com: 5        # todas las empresas de Workday comparten esta pausa (ADR-032)
+    apply.hp.com: 10            # robots.txt: crawl-delay 10
     www.elempleo.com: 5         # listados HTML: ritmo conservador

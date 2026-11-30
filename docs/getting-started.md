@@ -421,6 +421,7 @@ Los patrones son expresiones regulares que no distinguen mayúsculas ni tildes (
 | `role_families.<familia>.cv` | Variante de CV de esa familia |
 | `role_families.<familia>.include` / `exclude` | El título debe coincidir con algún `include` y con ningún `exclude` |
 | `any_role_companies` | Empresas donde te sirve cualquier puesto: sus vacantes pasan sin familia (la seniority y la ubicación siguen aplicando) |
+| `always_show` | Una empresa en ciertos lugares donde quieres ver todas las vacantes: pasan sin ningún filtro más que el lugar, ni siquiera la antigüedad. Ejemplo: `[{ company: "Acme", places: [Heredia] }]` |
 | `company_aliases` | Nombres de una misma empresa en sitios distintos (`[HPE, Hewlett Packard Enterprise]`), para reconocer duplicados; después corre `jobbot rescreen` |
 | `title.seniority` | Nivel por encima del tuyo, para todas las familias: Senior, Lead, Manager, nivel 3 o más. Descarta igual que `title.exclude` y es el filtro "Senior" de Descartadas |
 | `title.exclude` | Otras exclusiones para todas las familias: ventas, idiomas que no hablas |

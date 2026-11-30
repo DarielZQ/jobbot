@@ -168,6 +168,11 @@ role_families:
 # Se escriben como el nombre de la empresa en targets.yaml, p. ej. ["Acme"].
 any_role_companies: []
 
+# Una empresa en ciertos lugares donde quieres ver todas las vacantes, sea cual sea el puesto
+# (ADR-038): pasan sin filtros de título, descripción ni antigüedad. `places` son palabras que
+# debe traer la ubicación, p. ej. [{ company: "Acme", places: [Heredia] }].
+always_show: []
+
 # Nombres con que una misma empresa aparece en sitios distintos (ADR-033). Cada grupo se compara
 # como su primer nombre, para reconocer duplicados y vacantes a las que ya postulaste.
 # Después de cambiar la lista, corre `jobbot rescreen` para juntar los duplicados ya guardados.

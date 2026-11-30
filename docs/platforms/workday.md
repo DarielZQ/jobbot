@@ -1,6 +1,6 @@
 # Workday
 
-**Última verificación:** 2026-11-14 · **Estado:** descubrimiento disponible (`discovery/workday.py`). La postulación la hace el usuario en el sitio de la empresa.
+**Última verificación:** 2026-11-30 · **Estado:** descubrimiento disponible (`discovery/workday.py`). La postulación la hace el usuario en el sitio de la empresa.
 
 ## Descubrimiento (sin login)
 
@@ -10,6 +10,16 @@ El sitio de empleo de cada empresa usa un endpoint JSON propio, sin autenticaci�
   `{"appliedFacets": {...}, "limit": 20, "offset": N, "searchText": ""}`. El máximo por página es 20.
 - **Detalle:** `GET https://{host}/wday/cxs/{tenant}/{site}{externalPath}` → `jobPostingInfo.jobDescription` (HTML). Solo se pide para las vacantes que pasan los filtros de título y ubicación (`enrich`).
 - **URL pública:** `https://{host}/{site}{externalPath}`.
+
+## Lectura por sitemap (`listing: sitemap`, ADR-037)
+
+Desde noviembre de 2026 el buscador JSON pide la verificación anti-bots casi a diario (ver abajo). El `robots.txt` de cada sitio anuncia además un `siteMap.xml` para los buscadores, que respondió sin verificación el 2026-11-30:
+
+- **Listado:** `GET https://{host}/{site}/siteMap.xml`, con una URL por vacante: `.../job/<lugar>/<título>_<requisición>`. Se toman las que tienen el país en `<lugar>`. El ID es `tenant:requisición`, el mismo que da el buscador, así que nada se duplica.
+- **Solo sirve en algunas empresas:** la mayoría corta el sitemap en 100 vacantes, y no son las más nuevas (Intel: comparado con la base). El 2026-11-30 lo publicaban completo J&J (1521 vacantes) y Thermo Fisher (3171). Un sitemap de exactamente 100 no se toma como lista completa, así que no da vacantes por cerradas.
+- **Sin detalle:** la página de cada vacante trae su JobPosting (JSON-LD), pero pedirlas una tras otra activó la verificación a la cuarta, con 5 s de pausa. Por eso no se piden: el título sale de la URL, que pierde las letras con tilde («Lder de Produccin»), y no hay descripción ni fecha. Los filtros de descripción no aplican y la antigüedad cuenta desde que JobBot la vio. El enlace abre la vacante completa.
+- **El lugar es solo el primero de la vacante:** una vacante de varios países publicada bajo otro no aparece.
+- Las empresas con `listing: sitemap` se consultan antes que las del buscador, porque el bloqueo del buscador detiene el resto de Workday en esa corrida.
 
 ## Configuración
 
@@ -48,4 +58,5 @@ workday:
     - no reintenta, y al primer bloqueo deja de consultar las demás empresas en esa corrida, porque todas comparten el mismo Cloudflare;
     - consulta Workday una vez por día, contando las consultas bloqueadas: la primera corrida del día lo hace (normalmente la de las 08:30) y las búsquedas de después lo saltan;
     - deja 5 s entre cualquier consulta a `*.myworkdayjobs.com` (`settings.yaml: http.host_min_interval_s`).
+  - **Desde el 2026-11-19** el bloqueo llega casi siempre en la primera consulta del día: solo pasó el 25 y el 27. Para no perder vacantes, las empresas se leen por otro camino cuando lo hay (ADR-037): el sitemap, o el sitio de empleo propio de la empresa (Phenom, en `platforms/phenom.md`; Eightfold, en `platforms/job-boards.md`), que usa los mismos números de requisición.
   - **Si una empresa queda bloqueada tres corridas seguidas,** la pestaña Decisiones pregunta si desactivarla y recomienda seguir intentando. Las alertas de LinkedIn por empresa cubren esas vacantes por correo.

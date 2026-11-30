@@ -34,6 +34,7 @@ from jobbot.discovery.jibe import JibeSource
 from jobbot.discovery.jobicy import JobicySource
 from jobbot.discovery.lever import LeverSource
 from jobbot.discovery.oracle_hcm import OracleHcmSource
+from jobbot.discovery.phenom import PhenomSource
 from jobbot.discovery.recruitee import RecruiteeSource
 from jobbot.discovery.remotive import RemotiveSource
 from jobbot.discovery.replies import MAX_MESSAGES as REPLIES_MAX_MESSAGES
@@ -80,7 +81,10 @@ class SourceReport:
 
 def build_sources(targets: Targets, client: HttpClient) -> list[Source]:
     sources: list[Source] = []
-    sources += [WorkdaySource(client, t) for t in targets.workday]
+    # Sitemap listings first: Workday's search API is the part that asks for bot checks, and a
+    # check stops the rest of the platform (ADR-032, ADR-037).
+    workday = sorted(targets.workday, key=lambda t: t.listing != "sitemap")
+    sources += [WorkdaySource(client, t) for t in workday]
     sources += [GreenhouseSource(client, t) for t in targets.greenhouse]
     sources += [LeverSource(client, t) for t in targets.lever]
     sources += [AshbySource(client, t) for t in targets.ashby]
@@ -102,6 +106,7 @@ def build_sources(targets: Targets, client: HttpClient) -> list[Source]:
         sources.append(DeelSource(client, targets.deel))
     sources += [JibeSource(client, t) for t in targets.jibe]
     sources += [EightfoldSource(client, t) for t in targets.eightfold]
+    sources += [PhenomSource(client, t) for t in targets.phenom]
     sources += [OracleHcmSource(client, t) for t in targets.oraclehcm]
     sources += [SitemapSource(client, t) for t in targets.sitemap]
     if targets.ibm:
@@ -155,7 +160,8 @@ def rescreen(conn: sqlite3.Connection, rules: RuleSet) -> Counter[str]:
     families = dict(conn.execute("SELECT id, role_family FROM jobs").fetchall())
     for job_id, status, reason, job, seen_at in db.screenable_jobs(conn):
         result = rules.evaluate(job, seen_at)
-        if result.ok and rules.too_old(job.posted_at, seen_at):  # undated: since first seen
+        always = rules.always_shown(job.company, job.location)
+        if result.ok and not always and rules.too_old(job.posted_at, seen_at):  # since first seen
             days = rules.age_days(job.posted_at, seen_at)
             result = RuleResult(False, f"{TOO_OLD}: {days} días", result.role_family)
         copy = _copy_of(conn, rules, job_id, job) if status is Status.DISCOVERED else None
@@ -245,6 +251,8 @@ def expire_old(conn: sqlite3.Connection, rules: RuleSet) -> int:
     for row in db.list_jobs(conn, status=Status.DISCOVERED, limit=100_000):
         first_seen = datetime.fromisoformat(row.first_seen_at)
         if row.status_reason == db.REOPENED_MANUALLY or not rules.too_old(row.posted(), first_seen):
+            continue
+        if rules.always_shown(row.company, row.location):  # ADR-038
             continue
         days = rules.age_days(row.posted(), first_seen)
         db.set_status(conn, row.id, Status.SKIPPED, f"{TOO_OLD}: {days} días", row.role_family)
@@ -484,6 +492,9 @@ def run_source(source: Source, conn: sqlite3.Connection, rules: RuleSet) -> Sour
                 report.new_skipped += 1
                 report.skip_reasons[reason.split(":")[0]] += 1
         if source.listing_complete:  # every open posting was seen: the missing ones closed
+            # The jobs it listed are its own now, also those another source stored first (a
+            # company moved from Workday's API to its own site, ADR-037)
+            db.adopt_listed(conn, source.name, started)
             db.record_listing(conn, source.name, started)
     except SourceNotConfigured as exc:
         report.not_configured = str(exc)

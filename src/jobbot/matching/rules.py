@@ -9,7 +9,7 @@ from datetime import UTC, datetime
 from jobbot.config import RoleFamily, SearchRules
 from jobbot.core.models import Job, as_utc, posted_within
 from jobbot.matching.language import detect_language
-from jobbot.matching.normalize import normalize_text
+from jobbot.matching.normalize import normalize_company, normalize_text
 
 # Notes on a job that passes, so the panel can say why (joined with NOTE_SEPARATOR):
 # a fresh posting a board's seniority label would have excluded (ADR-020), and a Spanish posting
@@ -23,6 +23,9 @@ ENROLLMENT_REQUIRED = "enrollment_required"
 # only, nothing is excluded (ADR-033).
 CONTRACT_ROLE = "contract_role"
 PAYROLL_ROLE = "payroll_role"
+# A job outside the role families that passes because its company and place are in
+# `always_show` (ADR-038)
+ALWAYS_SHOWN = "always_shown"
 NOTE_SEPARATOR = "; "
 # On normalized text. "current students and recent graduates" also takes graduates: no note.
 _ENROLLMENT = re.compile(
@@ -132,6 +135,13 @@ class RuleSet:
         self._remote_ok = _compile(rules.location.remote_ok)
         self._remote_reject = _compile(rules.location.remote_reject)
         self._any_role = {normalize_text(c) for c in rules.any_role_companies}
+        self._always = [
+            (
+                normalize_company(entry.company),
+                [re.compile(rf"\b{re.escape(normalize_text(p))}\b") for p in entry.places],
+            )
+            for entry in rules.always_show
+        ]
 
     def classify(self, title: str) -> str | None:
         """Name of the first role family whose include matches and exclude does not."""
@@ -146,6 +156,14 @@ class RuleSet:
     def senior(self, title: str) -> bool:
         """The title asks for a level above the candidate's (`title.seniority`)."""
         return _first_match(self._title_seniority, normalize_text(title)) is not None
+
+    def always_shown(self, company: str, location: str) -> bool:
+        """The company, in one of the places `always_show` names for it (ADR-038)."""
+        name, place = normalize_company(company), normalize_text(location)
+        return any(
+            name == wanted and any(p.search(place) for p in places)
+            for wanted, places in self._always
+        )
 
     def in_local_area(self, location: str) -> bool:
         return _first_match(self._location_local, normalize_text(location)) is not None
@@ -164,8 +182,11 @@ class RuleSet:
 
     def evaluate(self, job: Job, seen_at: datetime | None = None) -> RuleResult:
         """`seen_at`: when the job was first seen (now, unless given); freshness counts from it.
-        Age always counts until today: a posting that grew too old is excluded on a rescreen."""
+        Age always counts until today: a posting that grew too old is excluded on a rescreen.
+        A company and place in `always_show` pass with no other check (ADR-038)."""
         family = self.classify(job.title)
+        if self.always_shown(job.company, job.location):
+            return RuleResult(True, "" if family else ALWAYS_SHOWN, family or "")
         if family is None:
             if normalize_text(job.company) not in self._any_role:
                 return RuleResult(False, "title_not_target_role")

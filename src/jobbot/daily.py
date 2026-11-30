@@ -28,6 +28,7 @@ from jobbot.grill import signals
 from jobbot.matching.dedupe import applied_twins
 from jobbot.matching.language import ResumeAdvice, recommend_resume
 from jobbot.matching.rules import (
+    ALWAYS_SHOWN,
     CONTRACT_ROLE,
     ENROLLMENT_REQUIRED,
     FRESH_SENIORITY,
@@ -93,6 +94,8 @@ def job_notes(row: JobRow, country: str = "") -> list[str]:
     for note in row.status_reason.split(NOTE_SEPARATOR) if row.status != Status.SKIPPED else []:
         if note.startswith(FRESH_SENIORITY):
             notes.append("La bolsa la marca senior")
+        elif note == ALWAYS_SHOWN:
+            notes.append("Fuera de tus áreas: pediste ver todo de esta empresa en este lugar")
         elif note == REMOTE_NO_COUNTRY:
             notes.append(f"Remoto sin país: confirma que acepten {country or 'tu país'}")
         elif note.startswith(ENROLLMENT_REQUIRED):

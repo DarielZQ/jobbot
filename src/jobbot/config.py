@@ -95,6 +95,13 @@ class LocationRules(BaseModel):
     remote_reject: list[str] = Field(default_factory=list)
 
 
+class AlwaysShow(BaseModel):
+    """Every job of a company in some places, whatever the role (ADR-038)."""
+
+    company: str
+    places: list[str] = Field(description="words the location must contain, e.g. [Cartago]")
+
+
 class SearchRules(BaseModel):
     # A posting is fresh when it was posted less than this many hours ago (ADR-020)
     fresh_hours: float = 24
@@ -105,6 +112,9 @@ class SearchRules(BaseModel):
     # Companies where any role will do: their jobs pass without a role family; title.exclude,
     # location and description rules still apply (ADR-022)
     any_role_companies: list[str] = Field(default_factory=list)
+    # A company in some places where every job is wanted: they pass with no filter but the
+    # place, not even age (ADR-038)
+    always_show: list[AlwaysShow] = Field(default_factory=list)
     # Names one company goes by on different sites, e.g. [HPE, Hewlett Packard Enterprise]:
     # duplicates and "Ya postulaste" compare each group as its first name (ADR-033)
     company_aliases: list[list[str]] = Field(default_factory=list)
@@ -119,6 +129,9 @@ class WorkdayTarget(BaseModel):
     tenant: str
     site: str
     country: str = ""  # from settings.yaml `region` unless set here
+    # How the list of jobs is read (ADR-037): "api", the site's search JSON, or "sitemap", the
+    # siteMap.xml that robots.txt offers to crawlers. Only some tenants publish every job there.
+    listing: Literal["api", "sitemap"] = "api"
 
 
 class GreenhouseTarget(BaseModel):
@@ -217,6 +230,18 @@ class EightfoldTarget(BaseModel):
     host: str = Field(description="e.g. apply.careers.microsoft.com")
     domain: str = Field(description="the `domain` the site's search asks for, e.g. microsoft.com")
     country: str = ""  # from `region` unless set here
+    # The Workday tenant behind the site, when its job ids are that tenant's requisitions: the
+    # jobs keep the ids JobBot gave them when it read Workday (ADR-037)
+    workday_tenant: str = ""
+
+
+class PhenomTarget(BaseModel):
+    company: str
+    base_url: str = Field(
+        description="the site with its language path, e.g. https://careers.acme.com/us/en"
+    )
+    country: str = ""  # as the site's country filter names it; from `region` unless set here
+    workday_tenant: str = ""  # as in EightfoldTarget
 
 
 class IbmTarget(BaseModel):
@@ -299,6 +324,7 @@ class Targets(BaseModel):
     deel: DeelTarget | None = None
     jibe: list[JibeTarget] = Field(default_factory=list)
     eightfold: list[EightfoldTarget] = Field(default_factory=list)
+    phenom: list[PhenomTarget] = Field(default_factory=list)
     ibm: IbmTarget | None = None
     oraclehcm: list[OracleHcmTarget] = Field(default_factory=list)
     sitemap: list[SitemapTarget] = Field(default_factory=list)
@@ -348,7 +374,8 @@ def _fill(target: BaseModel, **values: object) -> None:
 
 def with_region(targets: Targets, region: Region) -> Targets:
     """Sources take the country from `region` unless their entry names one."""
-    for target in [*targets.workday, *targets.jibe, *targets.eightfold, *targets.oraclehcm]:
+    sites = [*targets.workday, *targets.jibe, *targets.eightfold, *targets.phenom]
+    for target in [*sites, *targets.oraclehcm]:
         _fill(target, country=region.country)
     if targets.ibm:
         _fill(targets.ibm, country=region.country)

@@ -400,7 +400,7 @@ Las ADR-001 a ADR-018 se tomaron entre el 2026-10-27 y el 2026-11-01, cuando Job
 
 ## ADR-032 — Workday: una consulta al día y un solo intento bloqueado
 
-- **Fecha:** 2026-11-18.
+- **Fecha:** 2026-11-18. *Actualizada por ADR-037.*
 - **Contexto:**
   - Workday respondió bien en todas las corridas hasta el 2026-11-13. Desde el 14 Cloudflare empezó a pedir la verificación de navegador (HTTP 429 con `cf-mitigated: challenge`) a parte de las empresas, y el 18 a las 27, en las dos corridas del día.
   - Esa tarde, tras media hora sin consultas, la primera consulta pasó y las siguientes, segundos después, volvieron a ser bloqueadas: además de que JobBot se identifica como programa, el ritmo cuenta.
@@ -476,3 +476,29 @@ Las ADR-001 a ADR-018 se tomaron entre el 2026-10-27 y el 2026-11-01, cuando Job
   - Tras días sin corridas, la primera lee el tramo que faltó; las siguientes vuelven a 14 días.
   - Cada consulta sigue limitada por `max_messages` (50 para alertas y confirmaciones, 200 para respuestas): tras muchos días sin leer, los correos más viejos del tramo pueden quedar fuera.
   - La revisión del correo sigue en cada corrida programada (08:30 y 13:00): las respuestas ya registradas no cambian nada la segunda vez.
+
+## ADR-037 — Workday por otros caminos: sitemap y sitio propio de la empresa
+
+- **Fecha:** 2026-11-30. *Actualiza ADR-032.*
+- **Contexto:**
+  - Desde el 2026-11-19 Cloudflare pide la verificación anti-bots al buscador de Workday casi siempre en la primera consulta del día; solo pasó el 25 y el 27. Con ADR-032 eso deja Workday sin leer: las empresas que no se leían desde el 17 podían publicar y cerrar vacantes sin que el usuario las viera.
+  - Sin saltarse nada, con el `User-Agent` honesto de siempre, hubo dos caminos que respondieron:
+    - El `siteMap.xml` que el `robots.txt` de cada sitio de Workday anuncia a los buscadores respondió en 25 de 28 empresas. Pero solo J&J y Thermo Fisher lo publican completo: las demás lo cortan en 100 vacantes que no son las más nuevas. Pedir la página de cada vacante activó la verificación a la cuarta.
+    - El sitio de empleo propio de varias empresas, fuera de Workday: Phenom en HPE, Abbott y P&G, y Eightfold en HP. Su `robots.txt` permite la búsqueda, ninguno pidió verificación, y el número de cada vacante es la requisición de Workday.
+  - Los sitios propios de J&J y Equifax piden la misma verificación. Intel y Kyndryl solo tienen Workday.
+- **Decisión** (nada se evade, ADR-003: si uno de estos caminos pide la verificación, se detiene igual que hoy):
+  - **`listing: sitemap`** en una entrada de Workday: la lista sale del sitemap, filtrada por el país en la URL, sin pedir la página de cada vacante (título de la URL, sin descripción). Sigue en la plataforma `workday` (una vez al día; un bloqueo detiene el resto) y se consulta antes que el buscador. Un sitemap de exactamente 100 vacantes no se toma como lista completa.
+  - **Fuente `phenom`** (`discovery/phenom.py`): la búsqueda del sitio filtrada por país. Detalle en `platforms/phenom.md`.
+  - **`workday_tenant`** en las entradas de Phenom y Eightfold: el ID de cada vacante es `tenant:requisición`, el mismo que le daba Workday. Una vacante ya vista se reconoce, y una postulada no vuelve a Pendientes.
+  - **Una lista completa adopta lo que vio:** al terminar una fuente con lista completa, las vacantes que vio pasan a ser suyas (`db.adopt_listed`), aunque las haya guardado otra fuente. Así, cuando una empresa pasa de Workday a su sitio propio, su lista también da por cerradas las que ya no están (ADR-026).
+- **Consecuencias:**
+  - J&J, Thermo Fisher, HPE, Abbott, P&G y HP se leen todos los días, aunque el buscador de Workday esté bloqueado.
+  - Las vacantes del sitemap llegan sin descripción ni fecha, y con el título sin letras con tilde («Lder de Produccin»). Los filtros de descripción no aplican, y la antigüedad cuenta desde que JobBot las vio.
+  - Las empresas que solo tienen el buscador de Workday (Intel, Kyndryl, Equifax y otras) siguen dependiendo de él. Sus vacantes pueden llegar por las alertas de LinkedIn.
+
+## ADR-038 — Empresas y lugares que se muestran siempre
+
+- **Fecha:** 2026-11-30.
+- **Contexto:** a veces un usuario quiere ver todas las vacantes de una empresa en cierto lugar, sea cual sea el puesto. Pasa, por ejemplo, con una planta nueva cerca de su casa, para considerar un primer empleo fuera de su área. `any_role_companies` (ADR-022) deja pasar cualquier puesto, pero en todos los lugares y con los filtros de seniority, descripción y antigüedad.
+- **Decisión:** `always_show` en `search.yaml`, una lista de `{ company, places }`. Una vacante de esa empresa (con sus alias, ADR-033) cuya ubicación trae una de esas palabras pasa sin más filtros: ni título, ni seniority, ni descripción, ni antigüedad. `expire_old` y `rescreen` tampoco la descartan por vieja. Si el puesto no es de ninguna familia, el panel y el informe lo marcan: «Fuera de tus áreas: pediste ver todo de esta empresa en este lugar».
+- **Consecuencias:** esas vacantes salen en Pendientes aunque sean de jefatura o lleven meses publicadas. Para dejar de verlas, se quita la entrada y se corre `jobbot rescreen`.

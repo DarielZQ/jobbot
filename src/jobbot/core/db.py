@@ -182,6 +182,17 @@ def record_listing(conn: sqlite3.Connection, source: str, started_at: str) -> No
         )
 
 
+def adopt_listed(conn: sqlite3.Connection, source: str, started_at: str) -> None:
+    """Jobs `source` saw in the run that started at `started_at` become its own: a complete
+    listing then also takes down the ones another source stored first (ADR-037). Only one search
+    runs at a time (ADR-035), so every job seen since then was seen by `source`."""
+    with conn:
+        conn.execute(
+            "UPDATE jobs SET source = ? WHERE last_seen_at >= ? AND source != ?",
+            (source, started_at, source),
+        )
+
+
 def record_query(conn: sqlite3.Connection, platform: str, started_at: str) -> None:
     """A run that started at `started_at` queried `platform`: it answered, or it asked for a
     bot check, which counts too (ADR-032)."""

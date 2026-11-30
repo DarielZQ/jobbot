@@ -1,16 +1,21 @@
-"""Workday career sites: the public JSON endpoint the site itself uses (no login).
+"""Workday career sites: the public JSON endpoint the site itself uses (no login), or the
+sitemap the site offers to crawlers (`listing: sitemap`, ADR-037).
 
 List:   POST https://{host}/wday/cxs/{tenant}/{site}/jobs
 Detail: GET  https://{host}/wday/cxs/{tenant}/{site}{externalPath}
+Sitemap listing: GET https://{host}/{site}/siteMap.xml -> ".../job/<place>/<title>_<requisition>"
+                 no detail: job pages ask for the bot check after a few requests (2026-11-30)
 See docs/platforms/workday.md.
 """
 
 from __future__ import annotations
 
 import re
+import xml.etree.ElementTree as ET
 from collections.abc import Iterable, Iterator
 from datetime import UTC, datetime, timedelta
 from typing import Any
+from urllib.parse import unquote, urlsplit
 
 from jobbot.config import WorkdayTarget
 from jobbot.core.http import HttpClient
@@ -21,6 +26,12 @@ from jobbot.matching.normalize import normalize_text
 PAGE_SIZE = 20  # Workday rejects larger pages
 MAX_PAGES = 25
 _DAYS = re.compile(r"\b(\d+)\b")
+# Most tenants cut their sitemap at 100 jobs, and not the newest ones (seen 2026-11-30): only a
+# longer or shorter one is the whole list.
+SITEMAP_CAP = 100
+_LOC = "{http://www.sitemaps.org/schemas/sitemap/0.9}loc"
+# ".../job/<place>/<title>_<requisition>"; a requisition may end in "-1" (a reposting)
+_JOB_PATH = re.compile(r"/job/(?P<place>[^/]+)/(?P<title>[^/]+?)_(?P<req>[A-Za-z0-9-]+)$")
 
 
 def posted_on(text: str, now: datetime) -> datetime | None:
@@ -81,6 +92,9 @@ class WorkdaySource(Source):
 
     def fetch(self) -> Iterable[Job]:
         require(self.target.country, "el país (region.country)")
+        if self.target.listing == "sitemap":
+            yield from self._from_sitemap()
+            return
         first = self._page(applied_facets={}, offset=0, search_text="")
         facet = find_country_facet(first.get("facets", []), self.target.country)
         if facet:
@@ -91,10 +105,41 @@ class WorkdaySource(Source):
             yield from self._paginate({}, search_text=self.target.country, facet_applied=False)
 
     def enrich(self, job: Job) -> Job:
+        if self.target.listing == "sitemap":
+            # Each job page is one more request to the Cloudflare in front of Workday, which
+            # asked for the bot check at the fourth one (2026-11-30): the job stays as listed.
+            return job
         external_path = job.url.removeprefix(self._public)
         data = self.client.get_json(f"{self._api}{external_path}")
         description = data.get("jobPostingInfo", {}).get("jobDescription", "")
         return job.model_copy(update={"description": description})
+
+    def _from_sitemap(self) -> Iterator[Job]:
+        """The job pages the sitemap lists in the country. The place in the URL is the posting's
+        first location only: a job also open in the country but listed elsewhere is missed."""
+        sitemap = f"{self._public}/siteMap.xml"
+        xml = self.client.get_text(sitemap, accept="application/xml, text/xml")
+        urls = [(node.text or "").strip() for node in ET.fromstring(xml).iter(_LOC)]
+        country = normalize_text(self.target.country)
+        for url in urls:
+            match = _JOB_PATH.search(urlsplit(url).path)
+            if match and country in normalize_text(_words(match.group("place"))):
+                yield self._from_url(url, match)
+        self.listing_complete = len(urls) != SITEMAP_CAP
+
+    def _from_url(self, url: str, match: re.Match[str]) -> Job:
+        # The URL drops accented letters ("Lder-de-Produccin"); the real title is on the job
+        # page, which is not requested (see `enrich`).
+        return Job(
+            source=self.name,
+            ats="workday",
+            ats_job_id=f"{self.target.tenant}:{match.group('req')}",
+            company=self.target.company,
+            title=_words(match.group("title")),
+            location=_words(match.group("place")),
+            url=url,
+            remote=False,
+        )
 
     def _paginate(
         self, applied_facets: dict[str, list[str]], *, search_text: str, facet_applied: bool
@@ -147,3 +192,8 @@ class WorkdaySource(Source):
             posted_at=posted,
             posted_approx=posted is not None,
         )
+
+
+def _words(slug: str) -> str:
+    """A URL part as words: "Heredia-Costa-Rica" is "Heredia Costa Rica"."""
+    return " ".join(unquote(slug).replace("-", " ").split())

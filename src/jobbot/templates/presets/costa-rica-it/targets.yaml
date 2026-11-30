@@ -3,17 +3,17 @@
 #   uv run python scripts/probe_workday.py <url del sitio de empleo>
 
 # Multinacionales con sitio de empleo en Workday y faceta de Costa Rica (verificadas en 2026).
+# Desde noviembre de 2026 el buscador de Workday pide a los programas la verificación anti-bots
+# casi a diario (ADR-032). `listing: sitemap` lee en cambio el siteMap.xml que el sitio ofrece a
+# los buscadores, solo en empresas que publican ahí todas sus vacantes (ADR-037). Las que tienen
+# sitio propio fuera de Workday están más abajo, en `phenom` y `eightfold`.
 workday:
+  - { company: "Thermo Fisher",    host: thermofisher.wd5.myworkdayjobs.com, tenant: thermofisher, site: ThermoFisherCareers, listing: sitemap }
   - { company: "Intel",            host: intel.wd1.myworkdayjobs.com,        tenant: intel,        site: External }
-  - { company: "Procter & Gamble", host: pg.wd5.myworkdayjobs.com,           tenant: pg,           site: "1000" }
   - { company: "Kyndryl",          host: kyndryl.wd5.myworkdayjobs.com,      tenant: kyndryl,      site: KyndrylProfessionalCareers }
-  - { company: "HP",               host: hp.wd5.myworkdayjobs.com,           tenant: hp,           site: ExternalCareerSite }
-  - { company: "HPE",              host: hpe.wd5.myworkdayjobs.com,          tenant: hpe,          site: Jobsathpe }
   - { company: "Equifax",          host: equifax.wd5.myworkdayjobs.com,      tenant: equifax,      site: External }
   - { company: "Medtronic",        host: medtronic.wd1.myworkdayjobs.com,    tenant: medtronic,    site: MedtronicCareers }
-  - { company: "Abbott",           host: abbott.wd5.myworkdayjobs.com,       tenant: abbott,       site: abbottcareers }
   - { company: "Baxter",           host: baxter.wd1.myworkdayjobs.com,       tenant: baxter,       site: baxter }
-  - { company: "Thermo Fisher",    host: thermofisher.wd5.myworkdayjobs.com, tenant: thermofisher, site: ThermoFisherCareers }
   - { company: "Philips",          host: philips.wd3.myworkdayjobs.com,      tenant: philips,      site: jobs-and-careers }
   - { company: "Citi",             host: citi.wd5.myworkdayjobs.com,         tenant: citi,         site: "2" }
   - { company: "Pfizer",           host: pfizer.wd1.myworkdayjobs.com,       tenant: pfizer,       site: PfizerCareers }
@@ -92,9 +92,18 @@ elempleo:
 
 jibe: []   # { company, host } -> API pública /api/jobs de sitios Jibe (<empresa>.jibeapply.com)
 
-# Eightfold: buscador del sitio de empleos (ADR-030). Microsoft tiene oficina en San José.
+# Eightfold: buscador del sitio de empleos (ADR-030). Microsoft tiene oficina en San José. HP
+# publica ahí las vacantes de su Workday: `workday_tenant` conserva sus números (ADR-037).
 eightfold:
   - { company: "Microsoft", host: apply.careers.microsoft.com, domain: microsoft.com }
+  - { company: "HP",        host: apply.hp.com,                domain: hp.com, workday_tenant: hp }
+
+# Phenom: sitio de empleo propio de empresas que usan Workday por dentro (ADR-037). `base_url`
+# lleva la ruta de idioma del sitio; `workday_tenant`, el tenant de Workday cuyos números usa.
+phenom:
+  - { company: "HPE",              base_url: "https://careers.hpe.com/us/en",  workday_tenant: hpe }
+  - { company: "Abbott",           base_url: "https://www.jobs.abbott/us/en",  workday_tenant: abbott }
+  - { company: "Procter & Gamble", base_url: "https://www.pgcareers.com/cr/en", workday_tenant: pg }
 
 # IBM: API del buscador de ibm.com/careers, filtrada por país (ADR-031). Heredia.
 ibm:

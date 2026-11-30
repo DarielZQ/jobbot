@@ -90,6 +90,7 @@ Es el buscador del sitio de empleos de Microsoft desde 2026 (`apply.careers.micr
 - **Detalle (`enrich`):** solo para las que pasan los filtros. `GET /api/pcsx/position_details?position_id=<id>&domain=<dominio>`; la descripción está en `jobDescription`.
 - **URL pública:** `https://<host>/careers/job/<id>`.
 - **Configuración:** `eightfold: [{ company, host, domain }]` en `targets.yaml`. El país sale de `region.country`, salvo que la entrada diga otro.
+- **Sitios que muestran un Workday (HP, `apply.hp.com`, desde el 2026-11-30):** con `workday_tenant: hp` la vacante usa el número de requisición (`displayJobId`) con ID `hp:<requisición>`, el mismo que le daba Workday. Así reconoce las vacantes ya vistas o postuladas por Workday. Su `robots.txt` permite `/api/pcsx` y pide `Crawl-delay: 10` (`apply.hp.com: 10` en `http.host_min_interval_s`).
 
 ## IBM (`discovery/ibm.py`)
 
