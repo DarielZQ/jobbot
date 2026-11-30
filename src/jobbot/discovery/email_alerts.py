@@ -20,7 +20,7 @@ from typing import Protocol
 from urllib.parse import unquote
 
 from jobbot.core.models import Job
-from jobbot.discovery.base import Source, scoped_remote
+from jobbot.discovery.base import MailWindow, Source, scoped_remote
 from jobbot.mail.gmail import MailMessage
 from jobbot.matching.normalize import strip_accents
 
@@ -541,7 +541,7 @@ PARSERS: dict[str, Parser] = {
 }
 
 
-class EmailAlertSource(Source):
+class EmailAlertSource(MailWindow, Source):
     """One source per alert feed (email:linkedin, email:computrabajo)."""
 
     def __init__(
@@ -559,7 +559,8 @@ class EmailAlertSource(Source):
         self.name = f"email:{feed}"
         self._parser = PARSERS[feed]
         self._mail = mail
-        self._query = f"({query}) newer_than:{lookback_days}d"
+        self._query = query
+        self.lookback_days = lookback_days
         self._max_messages = max_messages
         self._default_location = default_location
         self._remote_scope = remote_scope
@@ -567,7 +568,7 @@ class EmailAlertSource(Source):
     def fetch(self) -> Iterable[Job]:
         # The same job shows up in several emails; some only carry a "Postúlate" button.
         best: dict[str, Job] = {}
-        for message_id in self._mail.search(self._query, self._max_messages):
+        for message_id in self._mail.search(self.newer_than(self._query), self._max_messages):
             for job in self._parser(self._mail.get(message_id), self.name, self._default_location):
                 if self._remote_scope:  # a bare "Remote" from a site that already filters
                     location = scoped_remote(job.location, self._remote_scope)

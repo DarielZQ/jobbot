@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
+
 from conftest import make_job
 from jobbot.core import db
 from jobbot.core.state import Status
+from jobbot.discovery.base import MAX_CATCH_UP_DAYS
+from jobbot.discovery.pipeline import run_sources
 from jobbot.discovery.replies import (
     INTERVIEW,
     REJECTED,
@@ -192,3 +196,34 @@ def test_reply_source_reads_the_query_window_and_records(conn) -> None:
 
     assert source.record(conn) == (1, 1, 0)
     assert mail.queries == ["(from:me) newer_than:14d"]
+
+
+def test_mail_window_catches_up_since_the_last_read() -> None:
+    """ADR-036: after days with the computer off, read back to the last read, never less than
+    the window and never more than MAX_CATCH_UP_DAYS."""
+    now = datetime(2026, 12, 1, 9, 0, tzinfo=UTC)
+
+    def window(last_read: datetime | None) -> int:
+        source = ReplySource(FakeMail([]), "q", lookback_days=14, max_messages=1)
+        source.catch_up(last_read, now)
+        return source.lookback_days
+
+    assert window(None) == 14
+    assert window(now - timedelta(hours=5)) == 14
+    assert window(now - timedelta(days=20, hours=3)) == 22  # 20.1 days, rounded up, +1 margin
+    assert window(now - timedelta(days=400)) == MAX_CATCH_UP_DAYS
+
+
+def test_run_sources_widens_the_gmail_window_after_a_long_gap(conn, rules) -> None:
+    mail = FakeMail([])
+    source = ReplySource(mail, "from:me", lookback_days=14, max_messages=200)
+    gap = (datetime.now(UTC) - timedelta(days=29, hours=12)).isoformat(timespec="seconds")
+    db.record_query(conn, source.name, gap)
+
+    list(run_sources([source], conn, rules))
+    list(run_sources([source], conn, rules))  # read just now: back to the usual window
+
+    assert mail.queries == ["(from:me) newer_than:31d", "(from:me) newer_than:31d"]
+    fresh = ReplySource(mail, "from:me", lookback_days=14, max_messages=200)
+    list(run_sources([fresh], conn, rules))
+    assert mail.queries[-1] == "(from:me) newer_than:14d"

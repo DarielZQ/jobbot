@@ -150,6 +150,7 @@
       <button id="q-clear" title="Borrar la búsqueda (Esc)" aria-label="Borrar la búsqueda" hidden>✕</button>
     </span>
   </div>
+  <div class="filters chips" id="kinds" hidden></div>
   <div class="linkedin" id="linkedin" hidden></div>
   <div class="bulk" id="bulk" hidden>
     <span id="bulk-text"></span>
@@ -186,9 +187,17 @@ const DONE_TEXT = {
 
 const PLACES = { remote: "100 % remoto", national: "Nacional", abroad: "Otro país" };
 const PLACE_CHIPS = { remote: "100 % remoto", national: "Nacionales", abroad: "Otro país" };
-const state = { view: "pending", family: "", place: "", fresh: false, spanish: false, entry: false, senior: false, gone: false, sort: "posted", freshHours: 24, linkedin: [], query: "", jobs: [], decisions: [], shown: PAGE, polling: null, wasRunning: false };
+// Decisiones' chips: which kinds of question each one shows (grill/signals.py, replies.py)
+const KINDS = {
+  interview: { label: "Entrevistas", kinds: ["reply_interview"] },
+  close: { label: "Rechazos y cierres", kinds: ["reply_rejected", "stale"] },
+  failing: { label: "Páginas que fallan", kinds: ["failing"] },
+  skill: { label: "Habilidades", kinds: ["skill"] },
+};
+const state = { view: "pending", family: "", place: "", fresh: false, spanish: false, entry: false, senior: false, gone: false, sort: "posted", freshHours: 24, linkedin: [], query: "", jobs: [], decisions: [], kind: "", shown: PAGE, polling: null, wasRunning: false };
 try {
   state.view = localStorage.getItem("jobbot.view") || "pending";
+  state.kind = localStorage.getItem("jobbot.kind") || "";
   state.family = localStorage.getItem("jobbot.family") || "";
   state.spanish = localStorage.getItem("jobbot.spanish") === "1";
   state.entry = localStorage.getItem("jobbot.entry") === "1";
@@ -450,12 +459,30 @@ const EMPTY = {
   skipped: "No hay vacantes descartadas del último mes.",
 };
 
+function showKinds() {
+  // A chip per kind of question; kinds with none pending stay hidden (unless chosen).
+  const count = (id) => state.decisions.filter((d) => KINDS[id].kinds.includes(d.kind)).length;
+  const chips = Object.keys(KINDS)
+    .filter((id) => count(id) || id === state.kind)
+    .map((id) => el("button", { "data-kind": id }, `${KINDS[id].label} (${count(id)})`));
+  $("kinds").replaceChildren(el("button", { "data-kind": "" }, `Todas (${state.decisions.length})`), ...chips);
+  for (const button of $("kinds").querySelectorAll("button"))
+    button.classList.toggle("on", button.dataset.kind === state.kind);
+  $("kinds").hidden = !state.decisions.length && !state.kind;
+}
+
 function renderDecisions() {
   // grill-me: questions the daily run queued. Each option says what it does.
   const list = $("list");
   list.replaceChildren();
-  if (!state.decisions.length) list.append(el("li", { class: "empty" }, "No hay decisiones pendientes."));
-  for (const d of state.decisions) {
+  showKinds();
+  const kinds = KINDS[state.kind]?.kinds;
+  const decisions = kinds ? state.decisions.filter((d) => kinds.includes(d.kind)) : state.decisions;
+  if (!decisions.length) {
+    const text = state.decisions.length ? "No hay decisiones de este tipo." : "No hay decisiones pendientes.";
+    list.append(el("li", { class: "empty" }, text));
+  }
+  for (const d of decisions) {
     const li = el("li", { class: "job" });
     const buttons = d.options.map((option) => el("button", {
       class: option === d.recommended ? "ok" : "",
@@ -493,6 +520,7 @@ function showLinkedIn() {
 
 function render() {
   document.querySelector(".filters").hidden = state.view === "decisions";
+  $("kinds").hidden = state.view !== "decisions";
   $("bulk").hidden = true;
   showLinkedIn();
   for (const button of document.querySelectorAll("#tabs button"))
@@ -632,6 +660,13 @@ $("tabs").addEventListener("click", (event) => {
   try { localStorage.setItem("jobbot.view", state.view); } catch (e) { /* ignore */ }
   render();
   load();
+});
+$("kinds").addEventListener("click", (event) => {
+  const button = event.target.closest("button[data-kind]");
+  if (!button) return;
+  state.kind = button.dataset.kind;
+  try { localStorage.setItem("jobbot.kind", state.kind); } catch (e) { /* ignore */ }
+  render();
 });
 $("families").addEventListener("click", (event) => {
   const button = event.target.closest("button[data-family]");

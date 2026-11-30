@@ -24,7 +24,7 @@ from jobbot.core import db
 from jobbot.core.db import JobRow
 from jobbot.core.models import Job
 from jobbot.core.state import Status
-from jobbot.discovery.base import Source
+from jobbot.discovery.base import MailWindow, Source
 from jobbot.discovery.email_alerts import MailReader, _clean, parse_linkedin
 from jobbot.mail.gmail import MailMessage
 from jobbot.matching.dedupe import dedupe_key, is_placeholder
@@ -181,7 +181,7 @@ def _add(conn: sqlite3.Connection, job: Job) -> JobRow:
 # --- Source -----------------------------------------------------------------------------------
 
 
-class ConfirmationSource(Source):
+class ConfirmationSource(MailWindow, Source):
     """Reads confirmation emails and records the applications (see `run_source`).
 
     It lists no new jobs: `fetch` is empty and `record` does the work.
@@ -195,10 +195,9 @@ class ConfirmationSource(Source):
         super().__init__(None)
         self._mail = mail
         self._queries = {
-            site: f"({query}) newer_than:{lookback_days}d"
-            for site, query in queries.items()
-            if site in CONFIRMATION_PARSERS
+            site: query for site, query in queries.items() if site in CONFIRMATION_PARSERS
         }
+        self.lookback_days = lookback_days
         self._max_messages = max_messages
 
     def fetch(self) -> Iterable[Job]:
@@ -207,7 +206,7 @@ class ConfirmationSource(Source):
     def applications(self) -> list[Application]:
         found = []
         for site, query in self._queries.items():
-            for message_id in self._mail.search(query, self._max_messages):
+            for message_id in self._mail.search(self.newer_than(query), self._max_messages):
                 app = CONFIRMATION_PARSERS[site](self._mail.get(message_id))
                 if app is not None:
                     found.append(app)

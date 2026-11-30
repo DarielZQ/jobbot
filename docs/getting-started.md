@@ -238,6 +238,7 @@ Después de cada corrida diaria, JobBot revisa tu base y puede dejarte **hasta 3
 | Una habilidad aparece en el 30 % o más (y al menos 5) de tus vacantes pendientes con descripción, y tu perfil no la menciona | **Sí, la he usado en el trabajo** / **La estoy aprendiendo** / **No** | Las dos primeras la agregan a `facts.yaml` (`skills.work` o `skills.self_study`). No hay recomendada: es un dato sobre ti |
 
 - Cada opción dice qué hace, y al responder JobBot aplica solo eso.
+- Arriba de la lista, un filtro muestra un solo tipo de pregunta: **Entrevistas** (invitaciones leídas en tu correo), **Rechazos y cierres** (rechazos que no dicen el puesto y postulaciones sin novedades), **Páginas que fallan** y **Habilidades**. Solo aparecen los tipos que tienen preguntas pendientes.
 - También puedes responderlas en la terminal con `uv run jobbot grill pendientes`.
 - Las reglas son fijas y no usan ningún modelo de lenguaje. La lista de habilidades que revisa está en `src/jobbot/templates/grill/skills.yaml`.
 

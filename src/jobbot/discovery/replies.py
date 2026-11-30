@@ -23,7 +23,7 @@ from dataclasses import dataclass
 from jobbot.core import db
 from jobbot.core.db import JobRow
 from jobbot.core.state import Status
-from jobbot.discovery.base import Source
+from jobbot.discovery.base import MailWindow, Source
 from jobbot.discovery.email_alerts import MailReader
 from jobbot.grill import signals
 from jobbot.mail.gmail import MailMessage
@@ -215,7 +215,7 @@ def record_replies(conn: sqlite3.Connection, replies: Iterable[Reply]) -> tuple[
     return closed, signals.propose(conn, questions)
 
 
-class ReplySource(Source):
+class ReplySource(MailWindow, Source):
     """Reads employers' replies and records them (see `run_source`). It lists no jobs."""
 
     name = NAME
@@ -225,7 +225,8 @@ class ReplySource(Source):
     ) -> None:
         super().__init__(None)
         self._mail = mail
-        self._query = f"({query}) newer_than:{lookback_days}d"
+        self._query = query
+        self.lookback_days = lookback_days
         self._max_messages = max_messages
 
     def fetch(self) -> Iterable:
@@ -233,7 +234,7 @@ class ReplySource(Source):
 
     def replies(self) -> list[Reply]:
         found = []
-        for message_id in self._mail.search(self._query, self._max_messages):
+        for message_id in self._mail.search(self.newer_than(self._query), self._max_messages):
             if (reply := classify(self._mail.get(message_id))) is not None:
                 found.append(reply)
         return found

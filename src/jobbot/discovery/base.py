@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import json
+import math
 import re
 from collections.abc import Iterable
+from datetime import datetime
 
 from jobbot.core.http import HttpClient
 from jobbot.core.models import Job
@@ -41,6 +43,28 @@ def scoped_remote(location: str, scope: str) -> str:
     if scope and normalize_text(location) in ("", "remote", "remoto", "fully remote"):
         return f"Remote - {scope}"
     return location
+
+
+# The longest a Gmail source looks back to catch up (ADR-036): older alerts are past the age
+# limit anyway, and every query stops at its `max_messages`.
+MAX_CATCH_UP_DAYS = 90
+
+
+class MailWindow:
+    """Gmail sources read the last `lookback_days`, or everything since their last read when
+    that was longer ago: after days with the computer off, nothing is missed (ADR-036)."""
+
+    lookback_days: int
+
+    def catch_up(self, last_read: datetime | None, now: datetime) -> None:
+        """Widen the window to reach `last_read`, with a day of margin. Never narrows it."""
+        if last_read is None:
+            return
+        missed = math.ceil((now - last_read).total_seconds() / 86400) + 1
+        self.lookback_days = max(self.lookback_days, min(missed, MAX_CATCH_UP_DAYS))
+
+    def newer_than(self, query: str) -> str:
+        return f"({query}) newer_than:{self.lookback_days}d"
 
 
 class Source:

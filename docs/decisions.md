@@ -466,3 +466,13 @@ Las ADR-001 a ADR-018 se tomaron entre el 2026-10-27 y el 2026-11-01, cuando Job
 - **Consecuencias:**
   - Dos puestos iguales de una empresa en ciudades distintas del área se ven como uno; el otro queda en Descartadas como duplicado.
   - Mientras corre la búsqueda programada, «Buscar ahora» espera sin avanzar hasta que termine.
+
+## ADR-036 — Gmail se pone al día desde la última lectura
+
+- **Fecha:** 2026-11-30.
+- **Contexto:** las fuentes de Gmail (alertas, confirmaciones y respuestas, ADR-012 y ADR-034) leen los últimos `lookback_days` (14). Si la computadora pasa más días apagada, los correos de en medio no se leen nunca: un rechazo o una invitación a entrevista se pierden.
+- **Decisión:** cada fuente de Gmail lee desde su última lectura sin error (`platform_queries`, la misma marca de ADR-032) cuando fue hace más de `lookback_days`, con un día de margen y un máximo de 90 días (`discovery/base.py: MailWindow`, aplicado en `pipeline.run_sources`). Si nunca leyó, o leyó hace poco, usa `lookback_days`. Una lectura con error no mueve la marca, así que la siguiente vuelve a cubrir ese tramo.
+- **Consecuencias:**
+  - Tras días sin corridas, la primera lee el tramo que faltó; las siguientes vuelven a 14 días.
+  - Cada consulta sigue limitada por `max_messages` (50 para alertas y confirmaciones, 200 para respuestas): tras muchos días sin leer, los correos más viejos del tramo pueden quedar fuera.
+  - La revisión del correo sigue en cada corrida programada (08:30 y 13:00): las respuestas ya registradas no cambian nada la segunda vez.

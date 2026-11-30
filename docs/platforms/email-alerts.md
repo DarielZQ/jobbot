@@ -9,7 +9,7 @@ El preset `costa-rica-it` trae consultas para LinkedIn, CompuTrabajo, Indeed y e
 ## Cómo funciona
 
 1. Los sitios de empleo te envían alertas a tu Gmail.
-2. `jobbot discover` (y la corrida diaria) busca en tu Gmail **solo** esos correos, según las consultas de `targets.yaml: email_alerts`, de los últimos `lookback_days` días (14 por defecto).
+2. `jobbot discover` (y la corrida diaria) busca en tu Gmail **solo** esos correos, según las consultas de `targets.yaml: email_alerts`, de los últimos `lookback_days` días (14 por defecto), o desde la última lectura si fue antes.
 3. Extrae título, empresa, ubicación y enlace de cada vacante, y les aplica los mismos filtros que al resto.
 4. Tú postulas desde el enlace (modo asistido, ADR-005). JobBot **nunca** entra a LinkedIn, CompuTrabajo ni Indeed, y nunca abre los enlaces de rastreo de los correos.
 
@@ -130,7 +130,7 @@ Cuando llegue la primera, corre `uv run jobbot alerts-sample --feed linkedin` pa
 ## Detalles técnicos
 
 - **Fuentes:** `discovery/email_alerts.py` (alertas), `discovery/applications.py` (confirmaciones) y `discovery/replies.py` (respuestas). Cliente: `mail/gmail.py`, la API REST de Gmail a través de `HttpClient`, con un intervalo corto para `gmail.googleapis.com` (`settings.yaml: http.host_min_interval_s`).
-- **Búsqueda:** `(<query>) newer_than:<lookback_days>d`, hasta `max_messages` correos.
+- **Búsqueda:** `(<query>) newer_than:<días>d`, hasta `max_messages` correos. Los días son `lookback_days`, o los que pasaron desde la última lectura sin error de esa fuente si son más, con un día de margen y un máximo de 90 (ADR-036): si la computadora estuvo apagada tres semanas, la primera corrida lee esas tres semanas.
 - **Límites de Google:** Gmail a veces avisa del límite de uso con un 403 en vez de 429; JobBot lo reconoce por el motivo que trae la respuesta y reintenta con espera. Cualquier otro 403 es definitivo y se muestra con su motivo.
 - **Sin descripción:** estas vacantes no traen descripción (no se visitan los sitios), así que los filtros de descripción no aplican. Revisa los requisitos al abrir el enlace.
 - **Apagado y sin configurar:** con `enabled: false` (el valor de las plantillas) las fuentes de correo no corren. Con `enabled: true`, si falta el extra `gmail`, `gmail_credentials.json` o la autorización, se reportan como "sin configurar" con el motivo, y el resto funciona igual.

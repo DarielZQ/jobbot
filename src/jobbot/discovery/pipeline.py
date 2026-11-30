@@ -20,7 +20,7 @@ from jobbot.core.state import Status
 from jobbot.discovery.amazon import AmazonSource
 from jobbot.discovery.applications import ConfirmationSource
 from jobbot.discovery.ashby import AshbySource
-from jobbot.discovery.base import Source, SourceNotConfigured
+from jobbot.discovery.base import MailWindow, Source, SourceNotConfigured
 from jobbot.discovery.deel import DeelSource
 from jobbot.discovery.eightfold import EightfoldSource
 from jobbot.discovery.elempleo import ElempleoSource
@@ -414,7 +414,8 @@ def run_sources(
 ) -> Iterator[tuple[Source, SourceReport]]:
     """Each source in turn, by platform (ADR-032): whether a platform is due is decided at its
     first source, and a bot check stops the rest of the platform for the run. One search at a
-    time: another one, in this process or another, is waited for (ADR-035)."""
+    time: another one, in this process or another, is waited for (ADR-035). Gmail sources read
+    back to their last successful read when it was longer ago than their window (ADR-036)."""
     skips: dict[str, dict[str, str]] = {}  # platform -> why its sources are skipped ({} = run)
     with runlock.exclusive(db.lock_path(conn)):
         for source in sources:
@@ -425,6 +426,8 @@ def run_sources(
             if skips[platform]:
                 yield source, SourceReport(**skips[platform])
                 continue
+            if isinstance(source, MailWindow):
+                source.catch_up(db.last_query(conn, platform), datetime.now(UTC))
             started = db.utc_now()
             report = run_source(source, conn, rules)
             if report.blocked or not report.error:
